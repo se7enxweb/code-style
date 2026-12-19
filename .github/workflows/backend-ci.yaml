@@ -22,6 +22,7 @@ jobs:
           - '8.0'
           - '8.1'
           - '8.3'
+          - '8.6'
 
     steps:
       - uses: actions/checkout@v7
@@ -32,13 +33,19 @@ jobs:
         if: matrix.php == '7.4' || matrix.php == '8.0' || matrix.php == '8.1'
         run: composer remove --dev --no-update --no-interaction roave/security-advisories
 
-      - uses: ibexa/gh-workflows/actions/composer-install@main
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php }}
-          gh-client-id: ${{ secrets.AUTOMATION_CLIENT_ID }}
-          gh-client-secret: ${{ secrets.AUTOMATION_CLIENT_SECRET }}
-          satis-network-key: ${{ secrets.SATIS_NETWORK_KEY }}
-          satis-network-token: ${{ secrets.SATIS_NETWORK_TOKEN }}
+            php-version: ${{ matrix.php }}
+            coverage: none
+            extensions: pdo_sqlite, gd
+            ini-values: memory_limit=-1
+            tools: composer:v2, cs2pr
+
+      - name: Composer update (default security blocking)
+        run: |
+            export COMPOSER_ROOT_VERSION="$(jq -r '.extra["branch-alias"]["dev-main"] // empty' composer.json)"
+            composer update --no-progress --no-interaction
 
       - name: Run PHPStan analysis
         run: composer run-script phpstan

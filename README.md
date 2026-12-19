@@ -1,3 +1,25 @@
+<!-- 7x fork section -->
+# se7enxweb/code-style
+
+**7x fork of [ibexa/code-style](https://github.com/ibexa/code-style) for the Exponential Platform DXP 4.6, 5.x and 6.x lines**, maintained by
+[7x](https://se7enx.com).
+
+- Composer package `se7enxweb/code-style`. It replaces `ibexa/code-style`, so every package that requires the upstream name installs
+  this fork instead.
+- It requires 7x packages (`se7enxweb/*`) only, never the upstream `ibexa/*` names.
+- PHP >=7.4 <8.8.
+- Versions continue upstream's numbering with a fourth position: upstream 2.3.1 is followed by 2.3.1.1,
+  2.3.1.2 and so on, so a 7x release always sorts above the upstream release it replaces.
+
+```bash
+composer require se7enxweb/code-style:^2.3.1.1
+```
+
+Issues and pull requests: https://github.com/se7enxweb/code-style. The upstream README follows unchanged.
+
+---
+<!-- /7x fork section -->
+
 # Ibexa Code Style
 
 This package contains Ibexa Coding Standards which are aimed to include plugins  

@@ -1,5 +1,5 @@
 {
-    "name": "ibexa/code-style",
+    "name": "se7enxweb/code-style",
     "description": "Ibexa Code Style Fixer",
     "type": "internal",
     "license": "(GPL-2.0-only or proprietary)",
@@ -10,18 +10,19 @@
         }
     ],
     "replace": {
-        "ezsystems/ezplatform-code-style": "*"
+        "ezsystems/ezplatform-code-style": "*",
+        "ibexa/code-style": "self.version"
     },
     "require": {
-        "php": ">=7.4",
+        "php": ">=7.4 <8.8",
+        "composer-runtime-api": ">=2.0",
         "ext-json": "*",
-        "friendsofphp/php-cs-fixer": "v3.95.1",
-        "composer-runtime-api": ">=2.0"
+        "friendsofphp/php-cs-fixer": "v3.95.1"
     },
     "require-dev": {
-        "roave/security-advisories": "dev-master",
         "phpstan/phpstan": "^2.0",
-        "phpunit/phpunit": "^9.6"
+        "phpunit/phpunit": "^9.6",
+        "roave/security-advisories": "dev-master"
     },
     "autoload": {
         "psr-4": {
