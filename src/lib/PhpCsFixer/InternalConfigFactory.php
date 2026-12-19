@@ -21,6 +21,18 @@ use PhpCsFixer\Runner\Parallel\ParallelConfigFactory;
  */
 final class InternalConfigFactory
 {
+    /**
+     * Minimum Ibexa version each rule set applies to, newest first.
+     * Supporting a new version means adding its rule set on top.
+     *
+     * @var array<string, class-string<RuleSetInterface>>
+     */
+    private const RULE_SETS_BY_MIN_VERSION = [
+        '6.0' => Sets\Ibexa60RuleSet::class,
+        '5.0' => Sets\Ibexa50RuleSet::class,
+        '4.6' => Sets\Ibexa46RuleSet::class,
+    ];
+
     /** @var array<string, mixed> */
     private array $customRules = [];
 
@@ -45,9 +57,21 @@ final class InternalConfigFactory
         return $this;
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function getRuleSet(): RuleSetInterface
     {
-        return $this->ruleSet ??= $this->createRuleSetFromPackage(InstalledVersions::getRootPackage());
+        if (!isset($this->ruleSet)) {
+            $rootPackage = InstalledVersions::getRootPackage();
+
+            $this->ruleSet = $this->createRuleSetFromPackage(
+                $rootPackage,
+                $this->getRootBranchAliases($rootPackage['install_path'] ?? null),
+            );
+        }
+
+        return $this->ruleSet;
     }
 
     public function runInParallel(bool $runInParallel = true): self
@@ -58,29 +82,84 @@ final class InternalConfigFactory
     }
 
     /**
-     * @param array{name: string, version: string, pretty_version?: string} $package
+     * Branch aliases are checked first, as the guessed root version is unreliable for a
+     * detached checkout (CI builds a PR from a merge commit, which Composer sees as `dev-<sha>`)
+     * or for a feature branch equally distant from several release branches.
+     *
+     * @param array{name: string, version: string, pretty_version?: string, aliases?: string[]} $package
+     * @param string[] $branchAliases
      */
-    private function createRuleSetFromPackage(array $package): RuleSetInterface
-    {
+    private function createRuleSetFromPackage(
+        array $package,
+        array $branchAliases = []
+    ): RuleSetInterface {
         if (!str_starts_with($package['name'], 'ibexa/')) {
-            return new Sets\Ibexa46RuleSet();
+            return $this->createOldestRuleSet();
         }
 
-        $version = $package['pretty_version'] ?? $package['version'];
-        if (str_starts_with($version, 'dev-') || $version === '*') {
-            return new Sets\Ibexa50RuleSet();
+        $candidates = array_merge(
+            $branchAliases,
+            $package['aliases'] ?? [],
+            [$package['pretty_version'] ?? $package['version']],
+        );
+
+        foreach ($candidates as $candidate) {
+            // Matches "4.6.0", "5.0.0-alpha1", "5.0.x-dev" and "dev-4.6" alike
+            if (preg_match('/^(?:dev-)?v?(\d+)\.(\d+)/', $candidate, $matches) === 1) {
+                return $this->createRuleSetForVersion($matches[1] . '.' . $matches[2]);
+            }
         }
 
-        // Remove any suffix like -dev, -alpha, etc.
-        $version = (string)preg_replace('/-.*$/', '', $version);
+        // No numeric version to go by (e.g. "dev-main", "*") - assume the newest rule set
+        $ruleSetClass = self::RULE_SETS_BY_MIN_VERSION[array_key_first(self::RULE_SETS_BY_MIN_VERSION)];
 
-        if (version_compare($version, '5.0.0', '>=')) {
-            return new Sets\Ibexa50RuleSet();
-        }
-
-        return new Sets\Ibexa46RuleSet();
+        return new $ruleSetClass();
     }
 
+    private function createRuleSetForVersion(string $version): RuleSetInterface
+    {
+        foreach (self::RULE_SETS_BY_MIN_VERSION as $minVersion => $ruleSetClass) {
+            if (version_compare($version, $minVersion, '>=')) {
+                return new $ruleSetClass();
+            }
+        }
+
+        // Older than any supported version
+        return $this->createOldestRuleSet();
+    }
+
+    private function createOldestRuleSet(): RuleSetInterface
+    {
+        $ruleSetClass = self::RULE_SETS_BY_MIN_VERSION[array_key_last(self::RULE_SETS_BY_MIN_VERSION)];
+
+        return new $ruleSetClass();
+    }
+
+    /**
+     * @return list<string>
+     *
+     * @throws \JsonException
+     */
+    private function getRootBranchAliases(?string $installPath): array
+    {
+        if ($installPath === null || !is_file($installPath . '/composer.json')) {
+            return [];
+        }
+
+        $composerJson = json_decode(
+            (string)file_get_contents($installPath . '/composer.json'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+        $branchAliases = $composerJson['extra']['branch-alias'] ?? [];
+
+        return is_array($branchAliases) ? array_values(array_filter($branchAliases, 'is_string')) : [];
+    }
+
+    /**
+     * @throws \JsonException
+     */
     public function buildConfig(): ConfigInterface
     {
         $config = $this->getRuleSet()->buildConfig();
@@ -89,13 +168,20 @@ final class InternalConfigFactory
             $this->customRules,
         ));
 
-        if ($this->runInParallel && $config instanceof ParallelAwareConfigInterface) {
-            $config->setParallelConfig(ParallelConfigFactory::detect());
+        if ($config instanceof ParallelAwareConfigInterface) {
+            $config->setParallelConfig(
+                $this->runInParallel
+                    ? ParallelConfigFactory::detect()
+                    : ParallelConfigFactory::sequential()
+            );
         }
 
         return $config;
     }
 
+    /**
+     * @throws \JsonException
+     */
     public static function build(bool $runInParallel = false): ConfigInterface
     {
         return (new self())->runInParallel($runInParallel)->buildConfig();
