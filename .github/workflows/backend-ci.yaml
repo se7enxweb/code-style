@@ -26,6 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # roave/security-advisories now lists advisories for PHP itself and conflicts
+      # with every PHP release below 8.2, so it cannot be installed there.
+      - name: Drop roave/security-advisories on PHP below 8.2
+        if: matrix.php == '7.4' || matrix.php == '8.0' || matrix.php == '8.1'
+        run: composer remove --dev --no-update --no-interaction roave/security-advisories
+
       - uses: ibexa/gh-workflows/actions/composer-install@main
         with:
           php-version: ${{ matrix.php }}
