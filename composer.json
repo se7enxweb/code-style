@@ -2,7 +2,7 @@
     "name": "se7enxweb/code-style",
     "description": "Ibexa Code Style Fixer",
     "type": "internal",
-    "license": "(GPL-2.0-only or proprietary)",
+    "license": "GPL-2.0-or-later",
     "authors": [
         {
             "name": "Ibexa Engineering",
